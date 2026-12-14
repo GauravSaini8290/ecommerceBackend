@@ -104,6 +104,10 @@ authRouter.post("/login", loginLimiter, async (req, res, next) => {
 
     res.cookie("token", token, getCookieOptions(req, {
       maxAge: 7 * 24 * 60 * 60 * 1000,
+    }, {
+      httpOnly: true,
+      secure: true,
+      sameSite: "none"
     }))
 
     res.status(200).json({
