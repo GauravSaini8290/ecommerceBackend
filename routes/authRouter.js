@@ -21,6 +21,23 @@ const isProductAvailable = (product) =>
 const sendError = (res, status, message) =>
   res.status(status).json({ success: false, message })
 
+// Cross-site requests (e.g., Netlify -> Render) require SameSite=None + Secure over HTTPS
+const isHttpsRequest = (req) =>
+  Boolean(req?.secure) ||
+  req?.headers?.["x-forwarded-proto"] === "https" ||
+  process.env.NODE_ENV === "production" ||
+  process.env.RENDER === "true"
+
+const getCookieOptions = (req, overrides = {}) => {
+  const isHttps = isHttpsRequest(req)
+  return {
+    httpOnly: true,
+    secure: isHttps,
+    sameSite: isHttps ? "none" : "lax",
+    ...overrides,
+  }
+}
+
 authRouter.post("/signUp", async (req, res, next) => {
   try {
     const { fullName, email, password } = req.body
@@ -85,14 +102,13 @@ authRouter.post("/login", loginLimiter, async (req, res, next) => {
       { expiresIn: "7d" }
     )
 
-    res.cookie("token", token, {
+    res.cookie("token", token, getCookieOptions(req, {
       maxAge: 7 * 24 * 60 * 60 * 1000,
-      httpOnly: true,
-
-    })
+    }))
 
     res.status(200).json({
       message: "Login.....",
+      token,
       user: {
         _id: user._id,
         fullName: user.fullName,
@@ -276,10 +292,9 @@ const handleAdminVerifyOtp = async (req, res, next) => {
       { expiresIn: "7d" }
     )
 
-    res.cookie("token", token, {
+    res.cookie("token", token, getCookieOptions(req, {
       maxAge: 7 * 24 * 60 * 60 * 1000,
-      httpOnly: true,
-    })
+    }))
 
     return res.status(200).json({
       success: true,
@@ -637,7 +652,7 @@ authRouter.delete("/cart/remove/:productId", getAuth, async (req, res) => {
 })
 
 authRouter.get("/admin-check", getAuth, async (req, res) => {
-  lm
+
   try {
     if (req.user.role !== "admin") {
       return res.status(403).json({
@@ -662,10 +677,9 @@ authRouter.get("/admin-check", getAuth, async (req, res) => {
 // Logout API - clear token cookie
 authRouter.post("/logout", (req, res) => {
   try {
-    res.cookie("token", "", {
-      httpOnly: true,
+    res.cookie("token", "", getCookieOptions(req, {
       expires: new Date(0),
-    });
+    }));
 
     return res.status(200).json({
       success: true,
