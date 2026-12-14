@@ -697,5 +697,70 @@ authRouter.post("/logout", (req, res) => {
   }
 });
 
+// Normal Admin Login API (Email + Password without OTP)
+const handleAdminNormalLogin = async (req, res, next) => {
+  try {
+    const { email, password } = req.body;
+
+    if (typeof email !== "string" || typeof password !== "string" || !email.trim() || !password) {
+      return res.status(400).json({
+        success: false,
+        message: "Email and password are required",
+      });
+    }
+
+    const user = await User.findOne({ email: email.toLowerCase().trim() });
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid credentials",
+      });
+    }
+
+    if (user.role !== "admin") {
+      return res.status(403).json({
+        success: false,
+        message: "Access denied. Only admins can log in through this portal.",
+      });
+    }
+
+    const isPasswordValid = await bcrypt.compare(password, user.password);
+    if (!isPasswordValid) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid credentials",
+      });
+    }
+
+    const token = jwt.sign(
+      { id: user._id, role: user.role },
+      process.env.JWT_SECRET,
+      { expiresIn: "7d" }
+    );
+
+    res.cookie("token", token, getCookieOptions(req, {
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    }));
+
+    return res.status(200).json({
+      success: true,
+      message: "Admin login successful",
+      token,
+      user: {
+        _id: user._id,
+        fullName: user.fullName,
+        email: user.email,
+        role: user.role,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+authRouter.post("/admin/normal-login", loginLimiter, handleAdminNormalLogin);
+authRouter.post("/admin/direct-login", loginLimiter, handleAdminNormalLogin);
+
+
 
 
